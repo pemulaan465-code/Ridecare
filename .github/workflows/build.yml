@@ -52,11 +52,15 @@ jobs:
 
       - name: Unit test
         working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle testDebugUnitTest --stacktrace
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
 
       - name: Build APK debug
         working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleDebug --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"
 
       - name: Build APK release (jika keystore tersedia)
         if: ${{ env.KEYSTORE_BASE64 != '' }}
@@ -64,6 +68,15 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/release.jks" gradle assembleRelease --stacktrace
+
+      - name: Tampilkan penyebab error
+        if: failure()
+        run: |
+          touch "$RUNNER_TEMP/gradle.log"
+          echo "===== PENYEBAB ERROR ====="
+          { grep -E "^e: |error:| FAILED$|AssertionError" "$RUNNER_TEMP/gradle.log"
+            grep -A8 "What went wrong" "$RUNNER_TEMP/gradle.log"; } | head -n 40 | tee "$RUNNER_TEMP/err.txt" || true
+          grep -E "^e: " "$RUNNER_TEMP/err.txt" | head -n 10 | sed 's/^/::error::/' || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
